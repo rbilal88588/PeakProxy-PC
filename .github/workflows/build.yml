@@ -1,0 +1,42 @@
+name: Build PeakProxy
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile PeakProxy.exe
+        shell: pwsh
+        run: |
+          $csc = Get-ChildItem "C:\Windows\Microsoft.NET\Framework64" -Recurse -Filter csc.exe |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          New-Item -ItemType Directory -Force build | Out-Null
+          & $csc /nologo /target:winexe /out:build\PeakProxy.exe `
+            /reference:System.dll /reference:System.Core.dll `
+            /reference:System.Drawing.dll /reference:System.Windows.Forms.dll `
+            /reference:System.Web.Extensions.dll /reference:System.Security.dll `
+            (Get-ChildItem src\*.cs | ForEach-Object FullName)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package ZIP
+        shell: pwsh
+        run: Compress-Archive -Path build\PeakProxy.exe, README.md, LICENSE -DestinationPath PeakProxy-PC.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeakProxy-PC
+          path: PeakProxy-PC.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PeakProxy-PC.zip
